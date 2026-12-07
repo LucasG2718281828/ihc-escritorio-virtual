@@ -11,18 +11,14 @@
   <script src="https://unpkg.com/aframe-environment-component@1.3.2/dist/aframe-environment-component.min.js"></script>
 
   <script>
-    // ============================================================
     // ESTADO GLOBAL
-    // ============================================================
     window.estadoJogador = {
       sentado: false,
       posicaoAnterior: null,
       rotacaoAnterior: null
     };
 
-    // ============================================================
     // COMPONENTE: COLISOR
-    // ============================================================
     AFRAME.registerComponent('colisor', {
       schema: {
         width:  { type: 'number', default: 1 },
@@ -66,7 +62,6 @@
         };
       },
 
-      // ⚠️ SEM bind. A-Frame chama com `this` correto.
       tick: function () {
         if (!this.pronto || !this.rig || !this.aabb) return;
         if (window.estadoJogador && window.estadoJogador.sentado) return;
@@ -102,9 +97,7 @@
       }
     });
 
-    // ============================================================
     // COMPONENTE: SENTAR
-    // ============================================================
     AFRAME.registerComponent('sentar-cadeira', {
       init: function () {
         this.rig = document.querySelector('#rig');
@@ -166,9 +159,7 @@
       camera.setAttribute('wasd-controls', 'enabled', true);
     };
 
-    // ============================================================
     // COMPONENTE: INTERRUPTOR
-    // ============================================================
     AFRAME.registerComponent('controle-luz', {
       init: function () {
         this.luzLigada = true;
@@ -536,11 +527,9 @@
   </div>
 </div>
 
-  <!-- SCRIPT DO PAINEL DE APRESENTAÇÃO (executa imediatamente) -->
+  <!-- SCRIPT DO PAINEL DE APRESENTAÇÃO -->
   <script>
-    // ============================================================
-// ROBÔ INTELIGENTE (Puter.js) + PROJETOR
-// ============================================================
+// ROBÔ INTELIGENTE
 (function () {
   const robo = document.querySelector('#meu-robo');
   const uiRobo = document.querySelector('#ui-robo');
@@ -553,7 +542,7 @@
   const telaApresentacao = document.querySelector('#tela-apresentacao');
   const uiPanel = document.querySelector('#ui-panel');
 
-  let isProcessing = false; // Para evitar cliques duplos
+  let isProcessing = false;
 
   if (robo) {
     robo.addEventListener('click', function () {
@@ -561,9 +550,8 @@
       inputRobo.focus(); 
     });
     
-    // Inicia o movimento de caminhar após 2s
+    // Inicia o movimento de caminhar
     setTimeout(() => { 
-        // Cancela a animação de ir ao quadro se estiver rodando
         robo.removeAttribute('animation__ir_quadro');
         robo.emit('caminhar'); 
     }, 2000);
@@ -574,7 +562,7 @@
     inputRobo.value = '';
   });
 
-  // 1. Função para o robô falar (Text-to-Speech)
+  // 1. Função para o robô falar
   function roboFalar(texto) {
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel(); 
@@ -589,11 +577,10 @@
   function irAoQuadro() {
     // Para o movimento de caminhar aleatório
     robo.removeAttribute('animation__caminhar');
-    // Faz ele ir para a frente do quadro
     robo.emit('irAoQuadro');
   }
 
-  // 3. Função para o robô projetar uma imagem (usando URL ou IA)
+  // 3. Função para o robô projetar uma imagem
   function projetarImagem(url) {
     if (telaApresentacao) {
       telaApresentacao.setAttribute('material', 'src', url);
@@ -605,12 +592,12 @@
     }
   }
 
-  // 4. O CÉREBRO DO ROBÔ (Puter.js + Gemini)
+  // 4. O CÉREBRO DO ROBÔ
   async function processarComando(texto) {
     const comando = texto.toLowerCase();
     let resposta = "";
 
-    // --- COMANDOS LOCAIS (Sem IA para ser mais rápido) ---
+    // --- COMANDOS LOCAIS ---
     if (comando.includes('hora') || comando.includes('horas')) {
       const agora = new Date();
       resposta = `Agora são exatamente ${agora.getHours()} horas e ${agora.getMinutes()} minutos.`;
@@ -639,7 +626,6 @@
       irAoQuadro();
       
       // Pede para a IA gerar uma URL de imagem de acordo com o tema
-      // (Usando uma API de imagens gratuita para busca, como LoremFlickr)
       const tema = comando.replace(/quadro|explicar|projetar|por favor|pode|você/gi, '').trim();
       
       if (tema.length > 2) {
@@ -652,7 +638,7 @@
       }
     }
     
-    // --- COMANDOS DE INTELIGÊNCIA ARTIFICIAL (Puter.js + Gemini) ---
+    // --- COMANDOS DE INTELIGÊNCIA ARTIFICIAL ---
     else if (comando.includes('seu nome') || comando.includes('quem é você')) {
       resposta = "Eu sou o Robô Assistente. Agora possuo uma IA avançada e posso responder a qualquer pergunta que você tiver.";
     }
@@ -674,7 +660,7 @@
           isProcessing = false;
         }
       } else {
-        return; // Se já está processando, ignora
+        return;
       }
     }
 
@@ -765,7 +751,7 @@
         };
         
         leitor.readAsDataURL(arquivo);
-        return; // Para a execução aqui, pois já aplicou o arquivo
+        return;
       }
 
       // 2. Se não tem arquivo, tenta usar a URL
