@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+  <title>Escritório - Sala de Reuniões</title>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="./img/pngtree-vector-office-icon-png-image_894932.jpg" type="x-image/icon" />
+  <script src="https://js.puter.com/v2/"></script>
+
+  <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+  <script src="https://unpkg.com/aframe-environment-component@1.3.2/dist/aframe-environment-component.min.js"></script>
+
+  <script>
+    // ============================================================
+    // ESTADO GLOBAL
+    // ============================================================
+    window.estadoJogador = {
+      sentado: false,
+      posicaoAnterior: null,
+      rotacaoAnterior: null
+    };
+
+    // ============================================================
+    // COMPONENTE: COLISOR
+    // ============================================================
+    AFRAME.registerComponent('colisor', {
+      schema: {
+        width:  { type: 'number', default: 1 },
+        height: { type: 'number', default: 1 },
+        depth:  { type: 'number', default: 1 },
+        offset: { type: 'vec3', default: { x: 0, y: 0, z: 0 } }
+      },
+
+      init: function () {
+        this.rig = null;
+        this.raioJogador = 0.35;
+        this.aabb = null;
+        this.pronto = false;
+
+        const tryInit = () => {
+          this.rig = document.querySelector('#rig');
+          if (this.rig) {
+            this.atualizarAABB();
+            this.pronto = true;
+          } else {
+            setTimeout(tryInit, 100);
+          }
+        };
+        tryInit();
+      },
+
+      atualizarAABB: function () {
+        const pos = this.el.getAttribute('position');
+        const off = this.data.offset;
+        const w = this.data.width / 2;
+        const h = this.data.height / 2;
+        const d = this.data.depth / 2;
+
+        this.aabb = {
+          minX: pos.x + off.x - w,
+          maxX: pos.x + off.x + w,
+          minY: pos.y + off.y - h,
+          maxY: pos.y + off.y + h,
+          minZ: pos.z + off.z - d,
+          maxZ: pos.z + off.z + d
+        };
+      },
+
+      // ⚠️ SEM bind. A-Frame chama com `this` correto.
+      tick: function () {
+        if (!this.pronto || !this.rig || !this.aabb) return;
+        if (window.estadoJogador && window.estadoJogador.sentado) return;
+
+        const rigPos = this.rig.getAttribute('position');
+        const r = this.raioJogador;
+        const a = this.aabb;
+
+        const dentroX = rigPos.x + r > a.minX && rigPos.x - r < a.maxX;
+        const dentroZ = rigPos.z + r > a.minZ && rigPos.z - r < a.maxZ;
+        const dentroY = rigPos.y > a.minY - 0.3 && rigPos.y < a.maxY + 0.3;
+
+        if (dentroX && dentroZ && dentroY) {
+          const penX = Math.min(
+            Math.abs(rigPos.x + r - a.minX),
+            Math.abs(a.maxX - (rigPos.x - r))
+          );
+          const penZ = Math.min(
+            Math.abs(rigPos.z + r - a.minZ),
+            Math.abs(a.maxZ - (rigPos.z - r))
+          );
+
+          if (penX < penZ) {
+            const meioX = (a.minX + a.maxX) / 2;
+            this.rig.setAttribute('position', 'x',
+              rigPos.x < meioX ? a.minX - r - 0.02 : a.maxX + r + 0.02);
+          } else {
+            const meioZ = (a.minZ + a.maxZ) / 2;
+            this.rig.setAttribute('position', 'z',
+              rigPos.z < meioZ ? a.minZ - r - 0.02 : a.maxZ + r + 0.02);
+          }
+        }
+      }
+    });
+
+    // ============================================================
+    // COMPONENTE: SENTAR
+    // ============================================================
+    AFRAME.registerComponent('sentar-cadeira', {
+      init: function () {
+        this.rig = document.querySelector('#rig');
+        this.camera = document.querySelector('#camera');
+        this.dica = document.querySelector('#dica-sentar');
+
+        this.el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.toggleSentar();
+        });
+
+        if (!window._escListenerAtivo) {
+          window._escListenerAtivo = true;
+          document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && window.estadoJogador.sentado) {
+              window.levantarGlobal();
+            }
+          });
+        }
+      },
+
+      toggleSentar: function () {
+        if (window.estadoJogador.sentado) {
+          window.levantarGlobal();
+        } else {
+          this.sentarAqui();
+        }
+      },
+
+      sentarAqui: function () {
+        const est = window.estadoJogador;
+        const rig = this.rig;
+
+        est.posicaoAnterior = { ...rig.getAttribute('position') };
+        est.rotacaoAnterior = { ...this.camera.getAttribute('rotation') };
+
+        const posAtual = rig.getAttribute('position');
+        rig.setAttribute('position', { x: posAtual.x, y: 1.2, z: posAtual.z });
+
+        est.sentado = true;
+        if (this.dica) this.dica.style.display = 'block';
+        this.camera.setAttribute('wasd-controls', 'enabled', false);
+      }
+    });
+
+    window.levantarGlobal = function () {
+      const est = window.estadoJogador;
+      if (!est.sentado) return;
+
+      const rig = document.querySelector('#rig');
+      const camera = document.querySelector('#camera');
+
+      rig.setAttribute('position', est.posicaoAnterior);
+      camera.setAttribute('rotation', est.rotacaoAnterior);
+
+      est.sentado = false;
+      const dica = document.querySelector('#dica-sentar');
+      if (dica) dica.style.display = 'none';
+      camera.setAttribute('wasd-controls', 'enabled', true);
+    };
+
+    // ============================================================
+    // COMPONENTE: INTERRUPTOR
+    // ============================================================
+    AFRAME.registerComponent('controle-luz', {
+      init: function () {
+        this.luzLigada = true;
+        this.luzes = document.querySelectorAll('.luz-sala');
+        this.intensidadesOriginais = [];
+        this.luzes.forEach((luz) => {
+          const l = luz.getAttribute('light');
+          this.intensidadesOriginais.push(l.intensity || 1);
+        });
+        this.el.addEventListener('click', () => this.toggleLuz());
+      },
+      toggleLuz: function () {
+        this.luzLigada = !this.luzLigada;
+        this.luzes.forEach((luz, i) => {
+          const l = luz.getAttribute('light');
+          luz.setAttribute('light', { ...l, intensity: this.luzLigada ? this.intensidadesOriginais[i] : 0 });
+        });
+        this.el.setAttribute('material', 'emissive', this.luzLigada ? '#333333' : '#000000');
+      }
+    });
+  </script>
+
+  <style>
+    body { margin: 0; overflow: hidden; font-family: Arial, sans-serif; }
+
+    #ui-panel {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: rgba(20, 20, 30, 0.92); color: #fff;
+      padding: 14px 20px; border-radius: 12px;
+      display: none; z-index: 1000;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+      text-align: center; min-width: 320px;
+    }
+    #ui-panel h3 { margin: 0 0 10px; font-size: 15px; color: #6ec6ff; }
+    #ui-panel input[type="text"] {
+      width: 100%; padding: 8px; border-radius: 6px; border: 1px solid #444;
+      background: #222; color: #fff; margin-bottom: 8px; box-sizing: border-box;
+    }
+    #ui-panel button {
+      padding: 8px 16px; margin: 4px; border: none; border-radius: 6px;
+      cursor: pointer; font-weight: bold; transition: background 0.2s;
+    }
+    #btn-aplicar { background: #4caf50; color: #fff; }
+    #btn-aplicar:hover { background: #66bb6a; }
+    #btn-fechar { background: #e53935; color: #fff; }
+    #btn-fechar:hover { background: #ef5350; }
+    #btn-limpar { background: #ff9800; color: #fff; }
+    #btn-limpar:hover { background: #ffb74d; }
+
+    #btn-abrir-painel {
+      position: fixed; bottom: 20px; right: 20px;
+      background: #1976d2; color: #fff; border: none; border-radius: 50px;
+      padding: 14px 22px; font-size: 14px; font-weight: bold; cursor: pointer;
+      z-index: 1000; box-shadow: 0 4px 15px rgba(25,118,210,0.5);
+      transition: transform 0.2s;
+    }
+    #btn-abrir-painel:hover { transform: scale(1.05); }
+
+    #dica-sentar {
+      position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.8); color: #fff; padding: 8px 16px;
+      border-radius: 8px; display: none; z-index: 1000; font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  
+  <a-scene renderer="antialias: true; colorManagement: true;"
+           shadow="type: pcfsoft"
+           id="cena">
+
+    <a-assets>
+      <img id="cityView" src="./img/Street View 360.jpg" />
+            <a-asset-item id="modelo-robo" src="models/robot.glb"></a-asset-item> 
+      <a-asset-item id="modelo-planta" src="models/plant.glb"></a-asset-item>
+      <a-asset-item id="modelo-laptop1" src="models/laptop_3d_model.glb"></a-asset-item>
+      <a-asset-item id="modelo-quadro" src="models/3d_architecture__photo_frame (1).glb"></a-asset-item>
+      <a-asset-item id="modelo-mesa-do-cafe" src="models/old_desk.glb"></a-asset-item>
+      <a-asset-item id="modelo-quadro-projetor" src="models/projector_screen_7mb.glb"></a-asset-item>
+      <a-asset-item id="modelo-projetor" src="models/projector.glb"></a-asset-item>  
+      <a-asset-item id="modelo-cafeteira" src="models/coffee_maker.glb"></a-asset-item>   
+      <a-asset-item id="modelo-caneca1" src="models/coffee_shop_cup.glb"></a-asset-item>
+      <a-asset-item id="modelo-caneca2" src="models/cup_of_coffee.glb"></a-asset-item>
+      <a-asset-item id="modelo-cartao-de-acesso" src="models/key_card.glb"></a-asset-item>
+      <a-asset-item id="modelo-porta" src="models/sliding_door.glb"></a-asset-item>
+      <a-asset-item id="modelo-luzes-de-teto" src="models/ceiling_light.glb"></a-asset-item>
+      <a-asset-item id="modelo-notebook2" src="models/gaming_laptop_msi_gl73_8rc.glb"></a-asset-item>
+      <a-asset-item id="modelo-tomadas" src="models/american_wall_outlet.glb"></a-asset-item>
+      <a-asset-item id="modelo-quadro-acima-cafeteira" src="models/wall_skirting_board.glb"></a-asset-item> 
+      <a-asset-item id="modelo-estante" src="models/antique_wooden_bookcase_-_game_model.glb"></a-asset-item>
+      <a-asset-item id="modelo-cadeira" src="models/office_chair.glb"></a-asset-item>
+      <a-asset-item id="modelo-papeis-sobre-a-mesa" src="models/papers__envelopes.glb"></a-asset-item>
+      <a-asset-item id="modelo-oculos-sobre-a-mesa" src="models/glasses.glb"></a-asset-item>
+      <a-asset-item id="modelo-papeis-quadro" src="models/papers__envelopes (1).glb"></a-asset-item> 
+      <a-asset-item id="modelo-lixeira" src="models/trash_can.glb"></a-asset-item> 
+      <a-asset-item id="modelo-cavalete" src="models/ocf_easel.glb"></a-asset-item> 
+      <a-asset-item id="modelo-interruptor" src="models/light_switch.glb"></a-asset-item>
+
+      <img id="glassTex" crossorigin="anonymous"
+           src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" />
+    </a-assets>
+
+    <a-sky src="#cityView" rotation="0 -90 0"></a-sky>
+
+    <!-- ILUMINAÇÃO -->
+    <a-entity class="luz-sala" light="type: ambient; color: #ffffff; intensity: 0.6"></a-entity>
+    <a-entity class="luz-sala" light="type: directional; color: #ffffff; intensity: 0.8; castShadow: true; shadowMapWidth: 2048; shadowMapHeight: 2048" position="-5 8 3"></a-entity>
+    <a-entity class="luz-sala" light="type: point; color: #fff8e7; intensity: 0.7; distance: 12" position="0 3.8 -2"></a-entity>
+    <a-entity class="luz-sala" light="type: point; color: #fff8e7; intensity: 0.7; distance: 12" position="0 3.8 4"></a-entity>
+
+    <!-- PISO -->
+    <a-plane position="0 0 0" rotation="-90 0 0" width="16" height="20"
+             color="#8B6F47" shadow="receive: true" material="roughness: 0.8"></a-plane>
+    <a-plane position="0 0.01 0" rotation="-90 0 0" width="15.6" height="19.6"
+             color="#6B4F2F" material="roughness: 0.9"></a-plane>
+
+    <!-- PAREDE DO FUNDO -->
+    <a-box position="0 1.75 -9.9" width="16" height="3.5" depth="0.2"
+           color="#e8e0d5" shadow="cast: true; receive: true"
+           colisor="width: 16; height: 3.5; depth: 0.2"></a-box>
+
+    <!-- PAREDE DA FRENTE -->
+    <a-box position="-5 1.75 9.9" width="6" height="3.5" depth="0.2"
+           color="#e8e0d5" shadow="cast: true; receive: true"
+           colisor="width: 6; height: 3.5; depth: 0.2"></a-box>
+    <a-box position="5 1.75 9.9" width="6" height="3.5" depth="0.2"
+           color="#e8e0d5" shadow="cast: true; receive: true"
+           colisor="width: 6; height: 3.5; depth: 0.2"></a-box>
+    <a-box position="0 3.1 9.9" width="4" height="0.8" depth="0.2"
+           color="#e8e0d5" shadow="cast: true; receive: true"
+           colisor="width: 4; height: 0.8; depth: 0.2"></a-box>
+
+    <a-box position="0 1.15 9.92" width="3.9" height="3" depth="0.00001"
+           color="black" material="roughness: 0.6"></a-box>
+    <a-gltf-model src="#modelo-porta" position="0 0 9.95" scale="2.06 1.2 0.4"></a-gltf-model>
+
+    <!-- PAREDE ESQUERDA -->
+    <a-box position="-7.9 1.75 -9.5" width="0.2" height="3.5" depth="1" color="#e8e0d5"
+           colisor="width: 0.2; height: 3.5; depth: 1"></a-box>
+    <a-box position="-7.9 1.75 9.5" width="0.2" height="3.5" depth="1" color="#e8e0d5"
+           colisor="width: 0.2; height: 3.5; depth: 1"></a-box>
+    <a-box position="-7.9 1.75 -6.5" width="0.2" height="3.5" depth="1" color="#e8e0d5"
+           colisor="width: 0.2; height: 3.5; depth: 1"></a-box>
+    <a-box position="-7.9 1.75 -1.5" width="0.2" height="3.5" depth="1" color="#e8e0d5"
+           colisor="width: 0.2; height: 3.5; depth: 1"></a-box>
+    <a-box position="-7.9 1.75 3.5" width="0.2" height="3.5" depth="1" color="#e8e0d5"
+           colisor="width: 0.2; height: 3.5; depth: 1"></a-box>
+    <a-box position="-7.9 0.5 -3.5" width="0.2" height="1" depth="7" color="#e8e0d5"
+           colisor="width: 0.2; height: 1; depth: 7"></a-box>
+    <a-box position="-7.9 0.5 2.5" width="0.2" height="1" depth="5" color="#e8e0d5"
+           colisor="width: 0.2; height: 1; depth: 5"></a-box>
+    <a-box position="-7.9 3.15 -3.5" width="0.2" height="0.7" depth="7" color="#e8e0d5"
+           colisor="width: 0.2; height: 0.7; depth: 7"></a-box>
+    <a-box position="-7.9 3.15 2.5" width="0.2" height="0.7" depth="5" color="#e8e0d5"
+           colisor="width: 0.2; height: 0.7; depth: 5"></a-box>
+
+    <a-plane position="-7.88 1.70 -0.5" rotation="0 90 0" width="19.0" height="3.5"
+             material="color: blue; transparent: true; opacity: 0.18; roughness: 0.05; metalness: 0.1; side: double"
+             shadow="cast: false; receive: false" colisor="width: 0.1; height: 3.5; depth: 19"></a-plane>
+
+    <a-box position="-7.87 1.85 -3.9" width="0.08" height="3.6" depth="0.03" color="#5c3d2e"></a-box>
+    <a-box position="-7.87 1.85 1" width="0.08" height="3.6" depth="0.03" color="#5c3d2e"></a-box>
+    <a-box position="-7.87 1.85 -2.9" width="0.03" height="0.03" depth="2.6" color="#5c3d2e"></a-box>
+    <a-box position="-7.87 1.85 -5.5" width="0.03" height="0.03" depth="2.6" color="#5c3d2e"></a-box>
+    <a-box position="-7.87 1.85 0.3" width="0.03" height="0.03" depth="2.6" color="#5c3d2e"></a-box>
+    <a-box position="-7.87 1.85 1.8" width="0.03" height="0.03" depth="2.6" color="#5c3d2e"></a-box>
+
+    <!-- PAREDE DIREITA -->
+    <a-box position="7.9 1.75 -9.5" width="0.2" height="3.5" depth="1" color="#e8e0d5"
+           colisor="width: 0.2; height: 3.5; depth: 1"></a-box>
+    <a-box position="7.9 1.75 9.5" width="0.2" height="3.5" depth="1" color="#e8e0d5"
+           colisor="width: 0.2; height: 3.5; depth: 1"></a-box>
+    <a-box position="7.9 1.75 -6.5" width="0.2" height="3.5" depth="1" color="#e8e0d5"
+           colisor="width: 0.2; height: 3.5; depth: 1"></a-box>
+    <a-box position="7.9 1.75 -1.5" width="0.2" height="3.5" depth="1" color="#e8e0d5"
+           colisor="width: 0.2; height: 3.5; depth: 1"></a-box>
+    <a-box position="7.9 1.75 3.5" width="0.2" height="3.5" depth="1" color="#e8e0d5"
+           colisor="width: 0.2; height: 3.5; depth: 1"></a-box>
+    <a-box position="7.9 0.5 -3.5" width="0.2" height="1" depth="7" color="#e8e0d5"
+           colisor="width: 0.2; height: 1; depth: 7"></a-box>
+    <a-box position="7.9 0.5 2.5" width="0.2" height="1" depth="5" color="#e8e0d5"
+           colisor="width: 0.2; height: 1; depth: 5"></a-box>
+    <a-box position="7.9 3.15 -3.5" width="0.2" height="0.7" depth="7" color="#e8e0d5"
+           colisor="width: 0.2; height: 0.7; depth: 7"></a-box>
+    <a-box position="7.9 3.15 2.5" width="0.2" height="0.7" depth="5" color="#e8e0d5"
+           colisor="width: 0.2; height: 0.7; depth: 5"></a-box>
+
+    <a-plane position="7.88 1.70 0.5" rotation="0 -90 0" width="19.0" height="3.5"
+             material="color: blue; transparent: true; opacity: 0.18; roughness: 0.05; metalness: 0.1; side: double"
+             shadow="cast: false; receive: false" colisor="width: 0.1; height: 3.5; depth: 19"></a-plane>
+
+    <a-box position="7.87 1.85 -3.9" width="0.03" height="1.9" depth="0.03" color="#5c3d2e"></a-box>
+    <a-box position="7.87 1.85 1.1" width="0.03" height="1.9" depth="0.03" color="#5c3d2e"></a-box>
+    <a-box position="7.87 1.85 -2.9" width="0.03" height="0.03" depth="2.6" color="#5c3d2e"></a-box>
+    <a-box position="7.87 1.85 -4.8" width="0.03" height="0.03" depth="2.6" color="#5c3d2e"></a-box>
+    <a-box position="7.87 1.85 2.5" width="0.03" height="0.03" depth="2.6" color="#5c3d2e"></a-box>
+    <a-box position="7.87 1.85 0.2" width="0.03" height="0.03" depth="2.6" color="#5c3d2e"></a-box>
+
+    <!-- TETO -->
+    <a-plane position="0 3.5 0" rotation="90 0 0" width="16" height="20" color="#f5f5f5"></a-plane>
+
+    <a-gltf-model src="#modelo-luzes-de-teto" position="0 3.42 -2" scale="0.4 0.4 0.4"></a-gltf-model>
+    <a-gltf-model src="#modelo-luzes-de-teto" position="0 3.42 7" scale="0.4 0.4 0.4"></a-gltf-model>
+    <a-gltf-model src="#modelo-luzes-de-teto" position="-4 3.42 0" scale="0.4 0.4 0.4"></a-gltf-model>
+    <a-gltf-model src="#modelo-luzes-de-teto" position="4 3.42 0" scale="0.4 0.4 0.4"></a-gltf-model>
+
+    <!-- QUADRO DO PROJETOR + TELA -->
+    <a-gltf-model src="#modelo-quadro-projetor" position="0 2.7 -9.7" rotation="0 90 0" scale="0.8 0.8 0.8"></a-gltf-model>
+
+    <a-plane id="tela-apresentacao"
+             position="0 1.6 -9.55"
+             width="5.0" height="2.9"
+             rotation="0 0 0"
+             visible="false"
+             material="color: #111; opacity: 0.98; transparent: true; roughness: 0.1; side: double">
+    </a-plane>
+
+    <a-gltf-model src="#modelo-quadro" position="-4.40 2 9.8" rotation="0 90 0" scale="4 4 4"></a-gltf-model>
+    <a-gltf-model src="#modelo-estante" position="-5.5 0 -9.8" rotation="0 0 0" scale="0.8 0.8 0.8"
+                  colisor="width: 2.0; height: 2.5; depth: 0.8; offset: 0 1.25 0"></a-gltf-model>
+    <a-gltf-model src="#modelo-cavalete" position="3.5 0 -7.0" rotation="0 -20 0" scale="1.2 1.2 1.2"></a-gltf-model>
+    <a-gltf-model src="#modelo-lixeira" position="-3.2 0 -9.0" scale="0.002 0.002 0.002"></a-gltf-model>
+
+    <!-- MESA PRINCIPAL -->
+    <a-box position="0 0.75 0" width="2.5" height="0.12" depth="9"
+           color="#4a3728" material="roughness: 0.4"
+           colisor="width: 2.5; height: 0.75; depth: 9; offset: 0 -0.37 0"></a-box>
+
+    <a-cylinder position="-1 0.37 -2.7" radius="0.08" height="0.75" color="#2c2c2c"></a-cylinder>
+    <a-cylinder position="1 0.37 -2.7" radius="0.08" height="0.75" color="#2c2c2c"></a-cylinder>
+    <a-cylinder position="-1 0.37 2.7" radius="0.08" height="0.75" color="#2c2c2c"></a-cylinder>
+    <a-cylinder position="1 0.37 2.7" radius="0.08" height="0.75" color="#2c2c2c"></a-cylinder>
+
+    <a-gltf-model src="#modelo-projetor" position="0 2.95 -3" rotation="0 180 0" scale="0.8 0.8 0.8"></a-gltf-model>
+
+    <!-- CADEIRAS -->
+    <a-gltf-model class="cadeira clicavel" src="#modelo-cadeira"
+                  position="-1.4 0 -4" rotation="0 -63 0" scale="0.0150 0.0150 0.0150" sentar-cadeira></a-gltf-model>
+    <a-gltf-model class="cadeira clicavel" src="#modelo-cadeira"
+                  position="-0.2 0 3" rotation="0 90 0" scale="0.0150 0.0150 0.0150" sentar-cadeira></a-gltf-model>
+    <a-gltf-model class="cadeira clicavel" src="#modelo-cadeira"
+                  position="2.5 0 -4" rotation="0 145 0" scale="0.0150 0.0150 0.0150" sentar-cadeira></a-gltf-model>
+    <a-gltf-model class="cadeira clicavel" src="#modelo-cadeira"
+                  position="1.5 0 4.6" rotation="0 90 0" scale="0.0150 0.0150 0.0150" sentar-cadeira></a-gltf-model>
+    <a-gltf-model class="cadeira clicavel" src="#modelo-cadeira"
+                  position="2.5 0 1.2" rotation="0 145 0" scale="0.0150 0.0150 0.0150" sentar-cadeira></a-gltf-model>
+    <a-gltf-model class="cadeira clicavel" src="#modelo-cadeira"
+                  position="-0.9 0 -1" rotation="0 20 0" scale="0.0150 0.0150 0.0150" sentar-cadeira></a-gltf-model>
+    <a-gltf-model class="cadeira clicavel" src="#modelo-cadeira"
+                  position="-1.3 0 2" rotation="0 0 0" scale="0.0150 0.0150 0.0150" sentar-cadeira></a-gltf-model>
+    <a-gltf-model class="cadeira clicavel" src="#modelo-cadeira"
+                  position="1.1 0 -1.5" rotation="0 190 0" scale="0.0150 0.0150 0.0150" sentar-cadeira></a-gltf-model>
+
+<a-gltf-model id="meu-robo" class="clicavel" src="#modelo-robo" position="-6 0 -5.0" rotation="0 65 0" scale="4 4 4"
+  animation__caminhar="property: position; from: -6 0 -5.0; to: -6 0 -3.0; dur: 8000; dir: alternate; loop: true; easing: easeInOutSine; startEvents: caminhar"
+  animation__ir_quadro="property: position; to: 0 0 -6.0; dur: 2500; easing: easeInOutQuad; startEvents: irAoQuadro">
+</a-gltf-model>
+
+    <!-- OBJETOS DA MESA -->
+    <a-gltf-model src="#modelo-notebook2" position="0 0.82 4.3" rotation="0 -360 0" scale="1.1 1.1 1.1"></a-gltf-model>
+    <a-gltf-model src="#modelo-laptop1" position="-0.5 0.82 -2" rotation="0 -175 2" scale="1.6 1.6 1.6"></a-gltf-model>
+    <a-gltf-model src="#modelo-laptop1" position="0.8 0.82 -2" rotation="0 -20 0" scale="1.6 1.6 1.6"></a-gltf-model>
+    <a-gltf-model src="#modelo-laptop1" position="-0.60 0.82 1.15" rotation="0 180 0" scale="1.6 1.6 1.6"></a-gltf-model>
+    <a-gltf-model src="#modelo-papeis-sobre-a-mesa" position="-0.6 0.82 -0.5" rotation="0 30 0" scale="1.4 1.4 1.4"></a-gltf-model>
+    <a-gltf-model src="#modelo-papeis-sobre-a-mesa" position="0.6 0.82 1.8" rotation="0 -20 0" scale="1.4 1.4 1.4"></a-gltf-model>
+    <a-gltf-model src="#modelo-oculos-sobre-a-mesa" position="0.6 0.82 3.8" rotation="0 45 0" scale="0.001 0.001 0.001"></a-gltf-model>
+    <a-gltf-model src="#modelo-caneca1" position="-0.5 0.82 2.5" scale="0.3 0.3 0.3"></a-gltf-model>
+    <a-gltf-model src="#modelo-caneca1" position="0.5 0.82 2.5" scale="0.3 0.3 0.3"></a-gltf-model>
+    <a-gltf-model src="#modelo-caneca2" position="-0.7 0.82 -0.9" scale="0.2 0.2 0.2"></a-gltf-model>
+    <a-gltf-model src="#modelo-caneca2" position="4.6 1 9.1" scale="0.2 0.2 0.2"></a-gltf-model>
+    <a-gltf-model src="#modelo-mesa-do-cafe" position="5.0 0.4 9.37" rotation="0 0 0" scale="1.4 1.4 1.4"></a-gltf-model>
+    <a-gltf-model src="#modelo-cafeteira" position="4.1 1.36 9.4" rotation="0 -90 0" scale="0.001 0.001 0.001"></a-gltf-model>
+    <a-gltf-model src="#modelo-caneca1" position="-0.8 0.82 -3.4" scale="0.3 0.3 0.3"></a-gltf-model>
+    <a-gltf-model src="#modelo-quadro-acima-cafeteira" position="0.1 2.36 9.8" rotation="-180 90 -60" scale="0.7 0.7 0.7"></a-gltf-model>
+    <a-gltf-model src="#modelo-papeis-quadro" position="4 2.36 9.7" rotation="-90 90 -90" scale="1.8 1.8 1.8"></a-gltf-model>
+    <a-gltf-model src="#modelo-planta" position="-7 0 8.9" scale="0.002 0.002 0.002"></a-gltf-model>
+    <a-gltf-model src="#modelo-tomadas" position="-3 0.5 9.8" rotation="90 90 270" scale="3 3 3"></a-gltf-model>
+    <a-gltf-model src="#modelo-tomadas" position="7.8 0.5 -4" rotation="90 -90 0" scale="3 3 3"></a-gltf-model>
+    <a-gltf-model src="#modelo-tomadas" position="-4 0.4 -9.7" rotation="90 0 0" scale="3 3 3"></a-gltf-model>
+    <a-gltf-model src="#modelo-cartao-de-acesso" position="2.2 1.2 9.8" rotation="0 90 0" scale="0.001 0.001 0.001"></a-gltf-model>
+    <a-gltf-model src="#modelo-cartao-de-acesso" position="-2.2 1.2 10" rotation="0 -90 0" scale="0.001 0.001 0.001"></a-gltf-model>
+
+    <!-- INTERRUPTOR -->
+    <a-gltf-model id="interruptor"
+                  src="#modelo-interruptor"
+                  position="2.2 1.2 9.8"
+                  rotation="0 90 0"
+                  scale="1.7 1.7 1.7"
+                  class="clicavel" controle-luz></a-gltf-model>
+
+    <!-- CÂMERA / RIG -->
+    <a-entity id="rig" position="0 1.6 7">
+      <a-entity id="camera" camera
+                look-controls="pointerLockEnabled: false"
+                wasd-controls="acceleration: 40"></a-entity>
+    </a-entity>
+
+    <!-- CURSOR -->
+    <a-entity id="cursor-entity" cursor="rayOrigin: mouse; fuse: false"
+              raycaster="objects: .clicavel, .cadeira"></a-entity>
+
+  </a-scene>
+
+  <!-- UI HTML -->
+
+   
+  <div id="dica-sentar">Clique na cadeira para sentar • Pressione <b>ESC</b> para levantar</div>
+  <button id="btn-abrir-painel">📊 Apresentação</button>
+
+  <!-- Painel de Interação com o Robô -->
+<div id="ui-robo" style="position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: rgba(20, 20, 30, 0.95); color: #fff; padding: 15px; border-radius: 12px; display: none; z-index: 1000; box-shadow: 0 4px 20px rgba(0,0,0,0.5); text-align: center; width: 320px;">
+  <h3 style="margin: 0 0 10px; font-size: 16px; color: #4caf50;">🤖 Assistente Virtual</h3>
+  <p style="font-size: 12px; margin-bottom: 8px; color: #aaa;">Digite ou use o microfone:</p>
+  
+  <input type="text" id="input-robo" placeholder="Ex: Que horas são?" style="width: 100%; padding: 8px; border-radius: 6px; border: 1px solid #444; background: #222; color: #fff; margin-bottom: 10px; box-sizing: border-box;" />
+  
+  <div>
+    <button id="btn-robo-falar" style="padding: 8px 12px; background: #4caf50; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">Falar</button>
+    <button id="btn-robo-microfone" style="padding: 8px 12px; background: #e91e63; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">🎤 Microfone</button>
+    <button id="btn-robo-fechar" style="padding: 8px 12px; background: #e53935; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: bold;">Fechar</button>
+  </div>
+</div>
+
+<div id="ui-panel">
+  <h3>📊 Painel de Apresentação</h3>
+  
+  <p style="font-size: 12px; margin: 0 0 5px; color: #aaa;">Opção 1: URL da Imagem</p>
+  <input type="text" id="input-url" placeholder="Cole a URL da imagem (https://...)" />
+  
+  <p style="font-size: 12px; margin: 10px 0 5px; color: #aaa;">Opção 2: Arquivo do Computador</p>
+  <input type="file" id="input-file" accept="image/*" style="color: #fff; margin-bottom: 15px; width: 100%;" />
+  
+  <div>
+    <button id="btn-aplicar">Aplicar Imagem</button>
+    <button id="btn-limpar">Limpar Tela</button>
+    <button id="btn-fechar">Fechar</button>
+  </div>
+</div>
+
+  <!-- SCRIPT DO PAINEL DE APRESENTAÇÃO (executa imediatamente) -->
+  <script>
+    // ============================================================
+// ROBÔ INTELIGENTE (Puter.js) + PROJETOR
+// ============================================================
+(function () {
+  const robo = document.querySelector('#meu-robo');
+  const uiRobo = document.querySelector('#ui-robo');
+  const inputRobo = document.querySelector('#input-robo');
+  const btnFalar = document.querySelector('#btn-robo-falar');
+  const btnFechar = document.querySelector('#btn-robo-fechar');
+  const btnMicrofone = document.querySelector('#btn-robo-microfone');
+  
+  // Elementos do projetor
+  const telaApresentacao = document.querySelector('#tela-apresentacao');
+  const uiPanel = document.querySelector('#ui-panel');
+
+  let isProcessing = false; // Para evitar cliques duplos
+
+  if (robo) {
+    robo.addEventListener('click', function () {
+      uiRobo.style.display = 'block';
+      inputRobo.focus(); 
+    });
+    
+    // Inicia o movimento de caminhar após 2s
+    setTimeout(() => { 
+        // Cancela a animação de ir ao quadro se estiver rodando
+        robo.removeAttribute('animation__ir_quadro');
+        robo.emit('caminhar'); 
+    }, 2000);
+  }
+
+  btnFechar.addEventListener('click', function () {
+    uiRobo.style.display = 'none';
+    inputRobo.value = '';
+  });
+
+  // 1. Função para o robô falar (Text-to-Speech)
+  function roboFalar(texto) {
+    if ('speechSynthesis' in window) {
+      window.speechSynthesis.cancel(); 
+      const utterance = new SpeechSynthesisUtterance(texto);
+      utterance.lang = 'pt-BR'; 
+      utterance.rate = 1.0;     
+      window.speechSynthesis.speak(utterance);
+    }
+  }
+
+  // 2. Função para o robô ir até o quadro de projeção
+  function irAoQuadro() {
+    // Para o movimento de caminhar aleatório
+    robo.removeAttribute('animation__caminhar');
+    // Faz ele ir para a frente do quadro
+    robo.emit('irAoQuadro');
+  }
+
+  // 3. Função para o robô projetar uma imagem (usando URL ou IA)
+  function projetarImagem(url) {
+    if (telaApresentacao) {
+      telaApresentacao.setAttribute('material', 'src', url);
+      telaApresentacao.setAttribute('material', 'color', '#888888');
+      telaApresentacao.setAttribute('visible', true);
+      
+      // Fecha o painel de apresentação manual se estiver aberto
+      if (uiPanel) uiPanel.style.display = 'none';
+    }
+  }
+
+  // 4. O CÉREBRO DO ROBÔ (Puter.js + Gemini)
+  async function processarComando(texto) {
+    const comando = texto.toLowerCase();
+    let resposta = "";
+
+    // --- COMANDOS LOCAIS (Sem IA para ser mais rápido) ---
+    if (comando.includes('hora') || comando.includes('horas')) {
+      const agora = new Date();
+      resposta = `Agora são exatamente ${agora.getHours()} horas e ${agora.getMinutes()} minutos.`;
+    } 
+    else if (comando.includes('dia') || comando.includes('data')) {
+      const agora = new Date();
+      const mes = agora.toLocaleString('pt-BR', { month: 'long' });
+      resposta = `Hoje é dia ${agora.getDate()} de ${mes} de ${agora.getFullYear()}.`;
+    }
+    else if (comando.includes('luz') || comando.includes('acender') || comando.includes('apagar')) {
+      const interruptor = document.querySelector('#interruptor');
+      if (interruptor) interruptor.emit('click');
+      resposta = "Entendido. Alterando a iluminação da sala.";
+    }
+    else if (comando.includes('apresentação') || comando.includes('slide')) {
+      const btnPainel = document.querySelector('#btn-abrir-painel');
+      if (btnPainel) btnPainel.click();
+      resposta = "Abrindo o painel de apresentação para você.";
+    }
+    else if (comando.includes('cadeira') || comando.includes('sentar')) {
+      resposta = "Você pode clicar em qualquer cadeira para se sentar. Pressione ESC para levantar.";
+    }
+    
+    // --- COMANDO NOVO: IR AO QUADRO E EXPLICAR ---
+    else if (comando.includes('quadro') || comando.includes('explicar') || comando.includes('projetar')) {
+      irAoQuadro();
+      
+      // Pede para a IA gerar uma URL de imagem de acordo com o tema
+      // (Usando uma API de imagens gratuita para busca, como LoremFlickr)
+      const tema = comando.replace(/quadro|explicar|projetar|por favor|pode|você/gi, '').trim();
+      
+      if (tema.length > 2) {
+        // Usa o LoremFlickr para buscar uma imagem baseada no tema (ex: "ihc", "computador")
+        const urlImagem = `https://loremflickr.com/600/400/${encodeURIComponent(tema)}`;
+        projetarImagem(urlImagem);
+        resposta = `Certo. Fui até o quadro e projetei uma imagem sobre ${tema}. Deixe-me explicar: A imagem representa conceitos visuais sobre ${tema}. O que você gostaria de saber mais?`;
+      } else {
+        resposta = "Fui até o quadro. Qual conceito você quer que eu explique?";
+      }
+    }
+    
+    // --- COMANDOS DE INTELIGÊNCIA ARTIFICIAL (Puter.js + Gemini) ---
+    else if (comando.includes('seu nome') || comando.includes('quem é você')) {
+      resposta = "Eu sou o Robô Assistente. Agora possuo uma IA avançada e posso responder a qualquer pergunta que você tiver.";
+    }
+    else {
+      // Se não for comando local, chama a IA
+      if (!isProcessing) {
+        isProcessing = true;
+        roboFalar("Deixe-me pensar...");
+        
+        try {
+          // Chama a API do Gemini via Puter
+          const response = await puter.ai.chat(texto, { model: 'google/gemini-2.5-flash' });
+          // Extrai o texto da resposta
+          resposta = response.message.content;
+        } catch (error) {
+          console.error("Erro na IA:", error);
+          resposta = "Desculpe, tive um problema de conexão com meu cérebro artificial. Pode repetir?";
+        } finally {
+          isProcessing = false;
+        }
+      } else {
+        return; // Se já está processando, ignora
+      }
+    }
+
+    roboFalar(resposta);
+    inputRobo.value = ''; 
+  }
+
+  // Eventos dos botões
+  btnFalar.addEventListener('click', function () {
+    const texto = inputRobo.value.trim();
+    if (texto) processarComando(texto);
+  });
+
+  inputRobo.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') btnFalar.click();
+  });
+
+  // Reconhecimento de Voz
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SpeechRecognition) {
+    const recognition = new SpeechRecognition();
+    recognition.lang = 'pt-BR';
+    recognition.interimResults = false;
+
+    btnMicrofone.addEventListener('click', function () {
+      recognition.start();
+      btnMicrofone.innerText = '🎤 Ouvindo...';
+      btnMicrofone.style.background = '#ff9800';
+    });
+
+    recognition.onresult = function (event) {
+      const textoFalado = event.results[0][0].transcript;
+      inputRobo.value = textoFalado;
+      btnMicrofone.innerText = '🎤 Microfone';
+      btnMicrofone.style.background = '#e91e63';
+      processarComando(textoFalado);
+    };
+
+    recognition.onerror = function () {
+      btnMicrofone.innerText = '🎤 Microfone';
+      btnMicrofone.style.background = '#e91e63';
+    };
+    
+    recognition.onend = function () {
+      btnMicrofone.innerText = '🎤 Microfone';
+      btnMicrofone.style.background = '#e91e63';
+    };
+  } else {
+    btnMicrofone.style.display = 'none'; 
+  }
+})();
+
+  // apresentação
+
+    (function () {
+    const tela = document.querySelector('#tela-apresentacao');
+    const uiPanel = document.querySelector('#ui-panel');
+    const inputUrl = document.querySelector('#input-url');
+    const inputFile = document.querySelector('#input-file');
+    const btnAbrir = document.querySelector('#btn-abrir-painel');
+    const btnAplicar = document.querySelector('#btn-aplicar');
+    const btnLimpar = document.querySelector('#btn-limpar');
+    const btnFechar = document.querySelector('#btn-fechar');
+
+    btnAbrir.addEventListener('click', () => {
+      uiPanel.style.display = 'block';
+    });
+
+    btnFechar.addEventListener('click', () => {
+      uiPanel.style.display = 'none';
+    });
+
+    btnAplicar.addEventListener('click', () => {
+      // 1. Verifica se o usuário escolheu um arquivo local primeiro
+      if (inputFile.files && inputFile.files[0]) {
+        const arquivo = inputFile.files[0];
+        const leitor = new FileReader();
+        
+        leitor.onload = function (e) {
+          // Aplica a imagem em Base64 na tela
+          tela.setAttribute('material', 'src', e.target.result);
+          tela.setAttribute('material', 'color', '#888888');
+          tela.setAttribute('visible', true);
+          uiPanel.style.display = 'none';
+          // Limpa os campos para a próxima vez
+          inputUrl.value = '';
+          inputFile.value = '';
+        };
+        
+        leitor.readAsDataURL(arquivo);
+        return; // Para a execução aqui, pois já aplicou o arquivo
+      }
+
+      // 2. Se não tem arquivo, tenta usar a URL
+      const url = inputUrl.value.trim();
+      if (!url) {
+        alert('Por favor, insira uma URL ou escolha um arquivo de imagem.');
+        return;
+      }
+
+      // Aplica a URL
+      tela.setAttribute('material', 'src', url);
+      tela.setAttribute('material', 'color', '#888888');
+      tela.setAttribute('visible', true);
+      uiPanel.style.display = 'none';
+    });
+
+    btnLimpar.addEventListener('click', () => {
+      tela.setAttribute('material', 'src', '');
+      tela.setAttribute('material', 'color', '#111');
+      tela.setAttribute('visible', false);
+      if (inputUrl) inputUrl.value = '';
+      if (inputFile) inputFile.value = '';
+      uiPanel.style.display = 'none';
+    });
+  })();
+  </script>
+  
+</body>
+</html>
